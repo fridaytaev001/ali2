@@ -89,3 +89,34 @@ async function renderThumbnails(url: string, count: number, height: number): Pro
   v.load();
   return out;
 }
+
+/** PNG frames at decisionTime + offset (negative offsets = before the pause), for motion context. */
+export async function captureContextFrames(url: string, decisionTime: number, offsets: number[], maxSide = 1024) {
+  const wanted = offsets.filter((o) => decisionTime + o >= 0);
+  if (!wanted.length) return [];
+  const v = document.createElement("video");
+  v.src = url;
+  v.muted = true;
+  v.preload = "auto";
+  await new Promise<void>((res, rej) => {
+    v.onloadeddata = () => res();
+    v.onerror = () => rej(new Error("context frame load failed"));
+  });
+  const k = Math.min(1, maxSide / Math.max(v.videoWidth, v.videoHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth * k);
+  c.height = Math.round(v.videoHeight * k);
+  const ctx = c.getContext("2d")!;
+  const out: { offsetSec: number; blob: Blob }[] = [];
+  for (const o of wanted) {
+    await new Promise<void>((res) => {
+      v.onseeked = () => res();
+      v.currentTime = decisionTime + o;
+    });
+    ctx.drawImage(v, 0, 0, c.width, c.height);
+    out.push({ offsetSec: o, blob: await toBlob(c) });
+  }
+  v.removeAttribute("src");
+  v.load();
+  return out;
+}

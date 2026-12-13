@@ -29,7 +29,7 @@ Coach pauses ─ draws (normalized 0..1 coords) ─ instructions
  clean frame (native)      annotated frame         clean frame cropped to 1248x704
         │                        │                          │
         └──── vision model ──────┘                          │
-          (claude-opus-5-5, structured output)              │
+          (OpenAI gpt-6.2-sol or Claude, + 2 context frames)│
           → PAN 2 caption JSON                              │
                     │                                       │
                     └────────── world model provider ◄──────┘
@@ -50,7 +50,7 @@ Pick one with `VIDEO_PROVIDER`. Each is a single file in `src/server/providers/`
 | Provider | What it calls | Status |
 |---|---|---|
 | `fastvideo` | `server/fastpan2_server.py`: a FastAPI wrapper around the documented FastVideo call `VideoGenerator.from_pretrained("IFM/FastPAN2").generate_video(prompt, image_path=..., height=704, width=1248, num_frames=...)`. Set `FASTPAN2_URL`. | Wiring tested against a contract stub (`npm run mock:fastpan2`). **Not yet run against real FastPAN2.** That needs a Blackwell GPU. |
-| `reactor` | Reactor Clip Generation HTTP API: `POST /files` → presigned PUT → `POST /generations` → poll `GET /generations/{id}` → `output.mp4`. | Implemented from docs.reactor.inc. **Reactor's public model list does not include FastPAN2.** Set `REACTOR_MODEL` and `REACTOR_IMAGE_FIELD` from the model page if the event provides one. Not run. |
+| `reactor` | **FastPAN2 on Reactor** (`reactor/fast-pan2`): `POST /files` → presigned PUT → `POST /generations` with `starting_frame`, `prompt_mode: raw` (our 7-key caption) or `rewrite` (plain text) → poll → `output.mp4` + `result.json`. | **Recommended.** Verified with a text-only test clip (5 s, 1248x704, ready in about 11 s). |
 | `demo` | Prerecorded placeholders in `public/demo/`. | Default. Labeled everywhere. |
 
 ### What the research found (Dec 2026)

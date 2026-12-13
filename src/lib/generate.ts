@@ -1,6 +1,6 @@
 "use client";
 
-import { captureFrames } from "./frame";
+import { captureContextFrames, captureFrames } from "./frame";
 import { useStore, videoRef } from "./store";
 import type { JobState, PromptPackage, Scenario } from "./types";
 
@@ -14,6 +14,8 @@ export async function generateScenario(): Promise<string> {
   if (!v.paused) v.pause();
 
   const frames = await captureFrames(v, s.annotations);
+  // Two earlier frames let the vision model read direction and speed of play.
+  const context = s.videoUrl ? await captureContextFrames(s.videoUrl, v.currentTime, [-1, -0.5]).catch(() => []) : [];
   const scenario: Scenario = {
     id: crypto.randomUUID(),
     name: s.draft.name.trim() || "Alternative",
@@ -31,6 +33,7 @@ export async function generateScenario(): Promise<string> {
   form.set("cleanFrame", frames.cleanBlob, "clean.png");
   form.set("modelFrame", frames.modelBlob, "model.png");
   form.set("annotatedFrame", frames.annotatedBlob, "annotated.png");
+  for (const c of context) form.set(`context_${c.offsetSec}`, c.blob, `context_${c.offsetSec}.png`);
   form.set("annotations", JSON.stringify(scenario.annotations));
   form.set("instructions", scenario.instructions);
   form.set("actionType", scenario.actionType);

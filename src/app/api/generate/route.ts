@@ -12,12 +12,20 @@ export async function POST(req: Request) {
   if (!cleanFrame || !modelFrame || !annotatedFrame) {
     return Response.json({ error: "cleanFrame, modelFrame and annotatedFrame are required" }, { status: 400 });
   }
-  const durationSec = Math.min(20, Math.max(5, Number(form.get("durationSec")) || 5));
+  const contextFrames: { offsetSec: number; png: Buffer }[] = [];
+  for (const [k, v] of form.entries()) {
+    const m = /^context_(-?[\d.]+)$/.exec(k);
+    const png = await buf(v);
+    if (m && png) contextFrames.push({ offsetSec: Number(m[1]), png });
+  }
+  contextFrames.sort((a, b) => a.offsetSec - b.offsetSec);
+  const durationSec = Math.min(20, Math.max(5, Math.round(Number(form.get("durationSec")) || 5)));
   const override = form.get("promptOverride");
   const job = startJob({
     cleanFrame,
     modelFrame,
     annotatedFrame,
+    contextFrames: contextFrames.slice(0, 4),
     annotations: JSON.parse(String(form.get("annotations") || "[]")) as Annotation[],
     instructions: String(form.get("instructions") || "").slice(0, 2000),
     actionType: String(form.get("actionType") || "pass"),

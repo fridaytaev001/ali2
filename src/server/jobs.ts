@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Annotation, JobState, PromptPackage } from "@/lib/types";
-import { buildPromptWithVision, visionReady } from "./vision";
+import { analyze, visionReady } from "./vision";
 import { buildTemplatePrompt } from "./prompt-template";
 import { getProvider } from "./providers";
 import { DATA_DIR, PUBLIC_DIR, ensureDirs, exists } from "./storage";
@@ -11,6 +11,7 @@ export interface JobRequest {
   cleanFrame: Buffer; // native-resolution clean frame for the vision model
   modelFrame: Buffer; // clean frame at model resolution: the world-model first frame
   annotatedFrame: Buffer;
+  contextFrames: { offsetSec: number; png: Buffer }[];
   annotations: Annotation[];
   instructions: string;
   actionType: string;
@@ -76,15 +77,17 @@ async function run(job: JobState, req: JobRequest) {
     if (!prompt && cache.prompts[promptKey]) prompt = cache.prompts[promptKey];
     if (!prompt) {
       if (visionReady()) {
-        set({ status: "analyzing", stage: "Reading the play with the vision model" });
-        prompt = await buildPromptWithVision({
+        set({ status: "analyzing", stage: "Reading the play: players, ball, planned trajectory" });
+        prompt = await analyze({
           cleanFramePng: req.cleanFrame,
           annotatedFramePng: req.annotatedFrame,
+          contextFrames: req.contextFrames,
           annotations: req.annotations,
           instructions: req.instructions,
           actionType: req.actionType,
           durationSec: req.durationSec,
         });
+        prompt.plain_prompt = buildTemplatePrompt(req).plain_prompt;
       } else {
         prompt = buildTemplatePrompt(req);
       }
@@ -105,6 +108,12 @@ async function run(job: JobState, req: JobRequest) {
       { jobId: job.id, firstFramePng: req.modelFrame, prompt, durationSec: req.durationSec, seed: req.seed, actionType: req.actionType },
       (stage) => set({ stage }),
     );
+    // Show the caption the world model really used (FastPAN2's rewrite in rewrite mode).
+    if (out.usedCaption && prompt.prompt_mode === "rewrite") {
+      try {
+        set({ prompt: { ...prompt, caption: JSON.parse(out.usedCaption) } });
+      } catch {}
+    }
     const fresh = await readCache();
     fresh.videos[videoKey] = out.videoPath;
     await writeCache(fresh);

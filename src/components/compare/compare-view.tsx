@@ -11,6 +11,7 @@ import { IconButton } from "../workspace/primitives";
 import { RateSwitch } from "../workspace/transport";
 import { useContainRect } from "@/hooks/use-contain-rect";
 import { PromptPanel } from "./prompt-panel";
+import { PlanOverlay } from "./plan-overlay";
 
 const AnnotationLayer = dynamic(() => import("../workspace/annotation-layer"), { ssr: false });
 const FRAME = 1 / 24;
@@ -37,6 +38,8 @@ function CompareBody({ sc }: { sc: Scenario }) {
   const [rate, setRate] = useState(1);
   const [genDur, setGenDur] = useState(sc.durationSec);
   const [showPrompt, setShowPrompt] = useState(false);
+  const [showPlan, setShowPlan] = useState(true);
+  const plan = sc.prompt?.analysis;
 
   const left = useRef<HTMLVideoElement>(null);
   const rightOrig = useRef<HTMLVideoElement>(null);
@@ -167,6 +170,14 @@ function CompareBody({ sc }: { sc: Scenario }) {
           ))}
         </div>
         <div className="flex-1" />
+        {plan && (
+          <button
+            onClick={() => setShowPlan((v) => !v)}
+            className={cn("flex h-7 items-center gap-1.5 rounded-[3px] px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground", showPlan && "bg-accent text-foreground")}
+          >
+            <span className="h-0 w-4 border-t-2 border-dashed border-white" /> AI plan
+          </button>
+        )}
         <button
           onClick={() => setShowPrompt((v) => !v)}
           className={cn("flex h-7 items-center gap-1.5 rounded-[3px] px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground", showPrompt && "bg-accent text-foreground")}
@@ -195,6 +206,7 @@ function CompareBody({ sc }: { sc: Scenario }) {
                   <div className={cn("pointer-events-none absolute inset-0 transition-opacity duration-500", clock > -0.8 && clock < 0.6 ? "opacity-90" : "opacity-0")}>
                     {r.w > 0 && <AnnotationLayer width={r.w} height={r.h} readOnly annotations={sc.annotations} />}
                   </div>
+                  {plan && showPlan && clock >= -0.8 && <PlanOverlay plan={plan} clock={clock} />}
                 </>
               )}
             </Pane>

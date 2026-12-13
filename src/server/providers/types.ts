@@ -14,6 +14,10 @@ export interface GenerateInput {
 export interface GenerateOutput {
   /** Absolute path of the finished MP4 on this server. */
   videoPath: string;
+  /** The caption the world model actually used, if the backend reports it. */
+  usedCaption?: string;
+  rewriteStatus?: string;
+  remoteId?: string;
 }
 
 /**

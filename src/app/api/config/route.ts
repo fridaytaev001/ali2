@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { getProvider } from "@/server/providers";
-import { VISION_MODEL, visionReady } from "@/server/vision";
+import { visionModel, visionProvider, visionReady } from "@/server/vision";
 import type { ServerConfig } from "@/lib/types";
 
 export async function GET() {
@@ -11,7 +11,8 @@ export async function GET() {
     providerReady: p.ready(),
     providerNote: p.note(),
     visionReady: visionReady(),
-    visionModel: VISION_MODEL,
+    visionModel: visionModel(),
+    visionProvider: visionProvider(),
   };
   return Response.json(cfg);
 }

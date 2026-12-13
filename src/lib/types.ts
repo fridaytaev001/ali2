@@ -30,22 +30,26 @@ export interface Annotation {
 
 export type ActionType =
   | "pass"
-  | "drive"
+  | "through_ball"
+  | "switch_play"
+  | "cross"
+  | "dribble"
   | "shot"
-  | "reposition"
-  | "screen"
-  | "defensive_rotation"
-  | "reset"
+  | "run"
+  | "press"
+  | "defensive_shape"
   | "custom";
 
 export const ACTION_LABELS: Record<ActionType, string> = {
   pass: "Pass",
-  drive: "Drive / carry",
+  through_ball: "Through ball",
+  switch_play: "Switch of play",
+  cross: "Cross",
+  dribble: "Dribble / carry",
   shot: "Shot",
-  reposition: "Off-ball movement",
-  screen: "Screen",
-  defensive_rotation: "Defensive rotation",
-  reset: "Reset the attack",
+  run: "Off-ball run",
+  press: "Press",
+  defensive_shape: "Defensive shape",
   custom: "Custom",
 };
 
@@ -77,6 +81,18 @@ export interface Pan2Caption {
     camera_motion: { time_range_sec: string; camera_motion: string[] }[];
     contained_actions: { time_range_sec: string; action: string }[];
   }[];
+  /** Required 7th key in FastPAN2 raw mode (Reactor prompt guide). */
+  quality: { video_quality: string; text_logos_overlays: string | null; artifacts: null };
+}
+
+/** The vision model's read of the frame, in normalized frame coordinates (0..1, origin top-left). */
+export interface SceneAnalysis {
+  camera: string;
+  players: { label: string; team: string; kit: string; x: number; y: number; has_ball: boolean }[];
+  ball: { x: number; y: number; carrier: string | null };
+  /** Planned ball path for the alternative, t in seconds from the decision point. */
+  ball_path: { t: number; x: number; y: number; height: "ground" | "low" | "lofted" }[];
+  player_moves: { label: string; path: { t: number; x: number; y: number }[] }[];
 }
 
 export interface PromptPackage {
@@ -86,6 +102,11 @@ export interface PromptPackage {
   selected_player: string;
   source: "vision" | "template";
   model?: string;
+  analysis?: SceneAnalysis;
+  /** Plain-text version of the coach intent, used when the world model rewrites the prompt itself. */
+  plain_prompt?: string;
+  /** How the world model consumed it: our caption verbatim, or its own rewrite of plain_prompt. */
+  prompt_mode?: "raw" | "rewrite";
 }
 
 export interface Scenario {
@@ -126,6 +147,7 @@ export interface ServerConfig {
   providerNote: string;
   visionReady: boolean;
   visionModel: string;
+  visionProvider: "openai" | "anthropic" | "none";
 }
 
 export const SCENARIO_COLORS = ["#c6f432", "#5ab4ff", "#b38cff", "#ff9f43", "#ff6b9a", "#3ee0c5"];

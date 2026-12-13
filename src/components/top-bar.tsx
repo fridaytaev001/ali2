@@ -71,7 +71,7 @@ function StatusPill() {
       title={c.providerNote}
     >
       <span className={cn("size-1.5 rounded-full", demo ? "bg-[var(--pass)]" : c.providerReady ? "bg-[var(--lime)]" : "bg-[var(--opp)]")} />
-      {demo ? "DEMO MODE" : c.provider === "fastvideo" ? "FastPAN2" : `Reactor`}
+      {demo ? "DEMO MODE" : c.provider === "fastvideo" ? "FastPAN2 · self-hosted" : "FastPAN2 · Reactor"}
       <span className="text-border">|</span>
       <span className={c.visionReady ? "" : "opacity-60"}>{c.visionReady ? c.visionModel : "no vision key"}</span>
     </div>

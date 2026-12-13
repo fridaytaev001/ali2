@@ -41,10 +41,21 @@ export function buildTemplatePrompt(args: {
     action: "Defenders react and rotate realistically; the play continues without a forced outcome.",
   });
 
+  const plain = [
+    args.instructions || `The selected player makes a ${args.actionType.replace("_", " ")}.`,
+    move ? `The selected player runs towards the ${regionOf(move.points[move.points.length - 1])} of the frame.` : "",
+    pass ? `The ball is played towards the ${regionOf(pass.points[pass.points.length - 1])} of the frame and a teammate there receives it.` : "",
+    "Same camera, same players and kits, realistic match speed, defenders react naturally, one continuous shot with no cuts. Outcome not forced.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return {
     source: "template",
+    prompt_mode: "rewrite",
+    plain_prompt: plain,
     selected_player: player ? `Player ${where}` : "Ball handler",
-    tactical_summary: `Template prompt (no vision model configured). ${args.instructions || `Action: ${args.actionType}.`}`,
+    tactical_summary: `No vision model configured: FastPAN2 rewrites this plain-text instruction using the frame. ${args.instructions || `Action: ${args.actionType}.`}`,
     caption: {
       video_style: "Realistic recorded sports match footage, same camera and look as the first frame.",
       lighting: "Unchanged from the first frame.",
@@ -64,6 +75,7 @@ export function buildTemplatePrompt(args: {
           contained_actions: actions,
         },
       ],
+      quality: { video_quality: "Same quality as the source footage.", text_logos_overlays: null, artifacts: null },
     },
   };
 }

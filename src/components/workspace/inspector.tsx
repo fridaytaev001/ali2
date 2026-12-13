@@ -10,12 +10,13 @@ import { ACTION_LABELS, type ActionType, type Scenario } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { SectionLabel } from "./primitives";
 
-const DURATIONS = [5, 10, 15, 20];
+const DURATIONS = [5, 8, 10, 15];
 
 const PRESETS: { label: string; action: ActionType; text: string }[] = [
-  { label: "Pass to open man", action: "pass", text: "Instead of the contested shot, pass to the open teammate in the left corner. The teammate catches and shoots a three." },
-  { label: "Drive baseline", action: "drive", text: "Attack the closeout and drive baseline toward the basket, finishing at the rim against the help defender." },
-  { label: "Reset", action: "reset", text: "Pass back out to the top of the key and reset the offense. Ball swings to the weak side." },
+  { label: "Pass to the free man", action: "pass", text: "Instead of dribbling into the two defenders, play a firm ground pass to the unmarked teammate shown by the arrow. He takes a touch and turns to face goal." },
+  { label: "Through ball", action: "through_ball", text: "Play the through ball into the space behind the defensive line for the forward making the run. The forward races onto it; the nearest centre back turns and chases." },
+  { label: "Switch play", action: "switch_play", text: "Switch the play with a lofted diagonal pass to the far winger, who is in space. The defence has to shift across." },
+  { label: "Shoot early", action: "shot", text: "Take the shot first time from here instead of taking an extra touch. The goalkeeper reacts." },
 ];
 
 export function Inspector() {
@@ -130,7 +131,9 @@ export function Inspector() {
         <p className="-mt-3 text-[11px] leading-snug text-muted-foreground">
           {config?.provider === "demo"
             ? "Demo mode: returns prerecorded placeholder clips, not AI output."
-            : `Clean frame + ${config?.visionReady ? "vision-written" : "template"} PAN 2 caption go to the world model. Your drawing is never rendered into the footage.`}
+            : config?.visionReady
+              ? `${config.visionModel} reads the play, plans the ball path and writes the FastPAN2 caption. Only the clean frame reaches FastPAN2.`
+              : "No vision model: FastPAN2 rewrites your instructions itself. Only the clean frame reaches FastPAN2."}
         </p>
 
         <section className="space-y-2">
