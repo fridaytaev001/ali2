@@ -7,6 +7,16 @@ import fs from "node:fs";
 const clip = process.argv[2];
 const out = process.argv[3] || "docs/screens/real";
 const base = process.env.BASE || "http://localhost:3000";
+// Scenario: defaults are the Brazil v Germany 23:50 clip; override with SCENARIO=path/to.json.
+const sc = {
+  seek: 9.0,
+  player: [0.79, 0.45],
+  pass: [[0.77, 0.485], [0.07, 0.6]],
+  run: [[0.055, 0.6], [0.02, 0.7]],
+  text: "He takes too many touches and runs into Luiz Gustavo. Klose is already free on the left of the box and Marcelo has not seen him. Play the ball through to Klose first time, and Klose finishes before the centre back can recover.",
+  duration: "10s",
+  ...(process.env.SCENARIO ? JSON.parse(fs.readFileSync(process.env.SCENARIO, "utf8")) : {}),
+};
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({
@@ -17,6 +27,11 @@ const page = await browser.newPage({
 const errors = [];
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 page.on("pageerror", (e) => errors.push(String(e)));
+const renders = [];
+page.on("response", async (r) => {
+  const m = r.url().match(/\/api\/render\/([^/?]+)$/);
+  if (m && !renders.includes(m[1])) { renders.push(m[1]); console.log("render id", m[1]); }
+});
 const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
@@ -24,7 +39,7 @@ await page.goto(base);
 await page.waitForSelector("video");
 await page.locator('input[type="file"]').first().setInputFiles(clip);
 await page.waitForFunction(() => { const v = document.querySelector("video"); return v && v.readyState >= 2 && v.duration > 10; }, null, { timeout: 60000 });
-await page.evaluate(() => { const v = document.querySelector("video"); v.pause(); v.currentTime = 9.0; });
+await page.evaluate((s) => { const v = document.querySelector("video"); v.pause(); v.currentTime = s; }, sc.seek);
 await page.waitForTimeout(1200);
 await shot("01-real-clip");
 
@@ -35,11 +50,11 @@ const drag = async (a, b) => {
   for (let i = 1; i <= 12; i++) await page.mouse.move(...at(a[0] + ((b[0] - a[0]) * i) / 12, a[1] + ((b[1] - a[1]) * i) / 12));
   await page.mouse.up();
 };
-await page.keyboard.press("v"); await page.mouse.click(...at(0.79, 0.45));
-await page.keyboard.press("p"); await drag([0.77, 0.485], [0.07, 0.6]);
-await page.keyboard.press("m"); await drag([0.055, 0.6], [0.02, 0.7]);
-await page.locator("textarea").first().fill("He takes too many touches and runs into Luiz Gustavo. Klose is already free on the left of the box and Marcelo has not seen him. Play the ball through to Klose first time, and Klose finishes before the centre back can recover.");
-await page.getByRole("button", { name: "10s" }).click();
+await page.keyboard.press("v"); await page.mouse.click(...at(...sc.player));
+await page.keyboard.press("p"); await drag(...sc.pass);
+await page.keyboard.press("m"); await drag(...sc.run);
+await page.locator("textarea").first().fill(sc.text);
+await page.getByRole("button", { name: sc.duration }).click();
 await page.waitForTimeout(300);
 await shot("02-coach-drawing");
 
@@ -65,5 +80,5 @@ if (await sim.count()) {
   await page.waitForTimeout(1500);
   await shot("06-two-outcomes");
 }
-console.log(JSON.stringify({ errors }, null, 1));
+console.log(JSON.stringify({ errors, renders }, null, 1));
 await browser.close();
