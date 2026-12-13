@@ -1,0 +1,4 @@
+# FastVideo itself: install per https://github.com/hao-ai-lab/FastVideo (FastPAN2 needs Blackwell: B200/GB200/B300).
+fastapi
+uvicorn
+python-multipart
