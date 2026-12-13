@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Annotation, JobState, PromptPackage } from "@/lib/types";
-import { analyze, visionReady } from "./vision";
+import { analyze, visionModel, visionReady } from "./vision";
+import { SYSTEM_PROMPT } from "./vision/shared";
 import { buildTemplatePrompt } from "./prompt-template";
 import { getProvider } from "./providers";
 import { DATA_DIR, PUBLIC_DIR, ensureDirs, exists } from "./storage";
@@ -73,7 +74,7 @@ async function run(job: JobState, req: JobRequest) {
 
     // 1. Prompt: coach override, cached, vision model, or template fallback.
     let prompt = req.promptOverride;
-    const promptKey = hash(req.cleanFrame, req.annotatedFrame, JSON.stringify(req.annotations), req.instructions, req.actionType, String(req.durationSec));
+    const promptKey = hash(visionModel(), SYSTEM_PROMPT, req.cleanFrame, req.annotatedFrame, JSON.stringify(req.annotations), req.instructions, req.actionType, String(req.durationSec));
     if (!prompt && cache.prompts[promptKey]) prompt = cache.prompts[promptKey];
     if (!prompt) {
       if (visionReady()) {

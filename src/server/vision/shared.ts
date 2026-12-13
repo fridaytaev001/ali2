@@ -78,6 +78,13 @@ This is FastPAN2's raw caption format. Rules from the model's prompt guide:
 - quality: {"video_quality": one sentence on the footage quality (e.g. "Sharp HD broadcast footage"), "text_logos_overlays": null, "artifacts": null}.
 - Keep the whole caption compact: under 650 words. FastPAN2 rejects prompts over 1536 tokens.
 
+WHAT FASTPAN2 ACTUALLY FOLLOWS (from live tests; obey these over everything above)
+- Momentum wins. If the clip opens with a lead-in ("closes the gap", "checks his stride", "opens his body"), FastPAN2 just continues the original motion and the coach's action never happens. The coach's key action (the pass, shot, turn, run) must START in event 0, at "0 to ...", with the first contained action being that action, e.g. "<|Subject1|> plants his left foot and strikes the ball with the inside of his right foot...".
+- Make the ball visible and physical: say "the white ball", where it goes relative to the frame ("diagonally back towards the lower left of the frame"), how it travels ("rolls fast along the grass", "rises in a high arc"), and which player it reaches. Then describe the receiver's first touch explicitly.
+- Fewer subjects follow better: at most 3 subjects in subjects_lifecycle (actor, receiver/target, the most relevant defender). Everyone else is background, described only in init_frame_visual_description.
+- At most 3 contained actions per event, 2 or 3 events in total. One main thing happens at a time.
+- Use the camera to sell the action: pan in the direction the ball travels during the pass, then follow the receiver.
+
 Also return tactical_summary (two plain sentences for the coach on what will be simulated) and selected_player (a short phrase identifying the selected player).`;
 
 export function buildUserText(i: VisionInput) {
