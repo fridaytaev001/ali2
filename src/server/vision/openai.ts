@@ -1,11 +1,11 @@
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { PromptPackage } from "@/lib/types";
-import { AnalysisSchema, SYSTEM_PROMPT, buildUserText, toPackage, type VisionInput } from "./shared";
+import { mimeOf, AnalysisSchema, SYSTEM_PROMPT, buildUserText, toPackage, type VisionInput } from "./shared";
 
 export const OPENAI_MODEL = process.env.OPENAI_VISION_MODEL || "gpt-6.2-sol";
 
-const img = (png: Buffer) => ({ type: "input_image" as const, detail: "high" as const, image_url: `data:image/png;base64,${png.toString("base64")}` });
+const img = (b: Buffer) => ({ type: "input_image" as const, detail: "high" as const, image_url: `data:${mimeOf(b)};base64,${b.toString("base64")}` });
 
 export async function analyzeWithOpenAI(i: VisionInput): Promise<PromptPackage> {
   const client = new OpenAI();

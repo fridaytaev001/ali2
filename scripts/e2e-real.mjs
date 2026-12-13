@@ -9,7 +9,11 @@ const out = process.argv[3] || "docs/screens/real";
 const base = process.env.BASE || "http://localhost:3000";
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1600, height: 960 }, deviceScaleFactor: 1 });
+const page = await browser.newPage({
+  viewport: { width: 1600, height: 960 },
+  deviceScaleFactor: 1,
+  ...(process.env.APP_PASSWORD ? { httpCredentials: { username: "coach", password: process.env.APP_PASSWORD } } : {}),
+});
 const errors = [];
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -56,7 +60,8 @@ const sim = page.getByRole("button", { name: "Simulate this outcome" });
 if (await sim.count()) {
   await sim.first().click();
   log("simulating outcome");
-  await page.waitForFunction(() => document.querySelectorAll("header ~ * button, button").length && [...document.querySelectorAll("button")].filter((b) => b.querySelector("span.size-2")).length >= 2, null, { timeout: 400000, polling: 2000 });
+  // The outcome branch appears as a second scenario tab in the compare header once ready.
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].filter((b) => b.querySelector("span.size-2.rounded-full")).length >= 2, null, { timeout: 400000, polling: 2000 });
   await page.waitForTimeout(1500);
   await shot("06-two-outcomes");
 }

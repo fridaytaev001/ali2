@@ -5,8 +5,9 @@ const MODEL_W = 1248;
 const MODEL_H = 704;
 const VISION_MAX = 1568; // keep the vision payload modest
 
-const toBlob = (c: HTMLCanvasElement) =>
-  new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Frame encode failed"))), "image/png"));
+/** PNG for the world-model frame (lossless); JPEG for vision inputs, to stay under serverless upload limits. */
+const toBlob = (c: HTMLCanvasElement, type: "image/png" | "image/jpeg" = "image/png") =>
+  new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Frame encode failed"))), type, 0.9));
 
 /**
  * Captures the paused frame three ways:
@@ -48,7 +49,7 @@ export async function captureFrames(video: HTMLVideoElement, annotations: Annota
   mctx.imageSmoothingQuality = "high";
   mctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, MODEL_W, MODEL_H);
 
-  const [cleanBlob, annotatedBlob, modelBlob] = await Promise.all([toBlob(clean), toBlob(annotated), toBlob(model)]);
+  const [cleanBlob, annotatedBlob, modelBlob] = await Promise.all([toBlob(clean, "image/jpeg"), toBlob(annotated, "image/jpeg"), toBlob(model)]);
   return { cleanBlob, annotatedBlob, modelBlob, annotatedPreview: annotated.toDataURL("image/jpeg", 0.7) };
 }
 
@@ -114,7 +115,7 @@ export async function captureContextFrames(url: string, decisionTime: number, of
       v.currentTime = decisionTime + o;
     });
     ctx.drawImage(v, 0, 0, c.width, c.height);
-    out.push({ offsetSec: o, blob: await toBlob(c) });
+    out.push({ offsetSec: o, blob: await toBlob(c, "image/jpeg") });
   }
   v.removeAttribute("src");
   v.load();

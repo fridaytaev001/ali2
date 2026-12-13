@@ -1,6 +1,4 @@
-import fs from "node:fs/promises";
-import { genPath } from "../storage";
-import type { VideoProvider } from "./types";
+import type { RenderStatus, VideoProvider } from "./types";
 
 /**
  * FastPAN2 hosted on Reactor (docs.reactor.inc/preview/fast-pan2-8q4x2m):
@@ -33,20 +31,33 @@ async function call(path: string, init: RequestInit = {}) {
   return res;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 type Gen = {
   status: "queued" | "running" | "succeeded" | "failed";
   files?: { name: string; url: string }[] | null;
   error?: { code: string; message: string } | null;
 };
 
+const getGen = async (id: string) => (await (await call(`/generations/${encodeURIComponent(id)}`)).json()) as Gen;
+const fileUrl = (g: Gen, name: string) => g.files?.find((f) => f.name === name)?.url;
+
+/** result.json holds the caption FastPAN2 actually used (our raw one, or its rewrite). */
+async function usedCaption(g: Gen) {
+  const rj = fileUrl(g, "result.json");
+  if (!rj) return undefined;
+  try {
+    const r = (await (await fetch(rj)).json()) as { messages?: { type: string; data?: { clip?: { caption?: string } } }[] };
+    return r.messages?.find((m) => m.type === "clip_generated")?.data?.clip?.caption;
+  } catch {
+    return undefined;
+  }
+}
+
 export const reactorProvider: VideoProvider = {
   id: "reactor",
   ready: () => Boolean(key()),
   note: () => (key() ? `FastPAN2 on Reactor (${MODEL()})` : "REACTOR_API_KEY is not set"),
-  async generate(input, onStage) {
-    onStage("Uploading the clean frame to Reactor");
+
+  async start(input) {
     const fileRes = await call("/files", {
       method: "POST",
       body: JSON.stringify({ name: "frame.png", size: input.firstFramePng.length, mime_type: "image/png" }),
@@ -58,8 +69,6 @@ export const reactorProvider: VideoProvider = {
     const raw = input.prompt.prompt_mode === "raw";
     const prompt = raw ? JSON.stringify(input.prompt.caption) : input.prompt.plain_prompt || "Continue the play naturally.";
     const seconds = Math.min(20, Math.max(5, Math.round(input.durationSec)));
-
-    onStage("Submitting to FastPAN2");
     const genRes = await call("/generations", {
       method: "POST",
       body: JSON.stringify({
@@ -68,45 +77,22 @@ export const reactorProvider: VideoProvider = {
       }),
     });
     const { id } = (await genRes.json()) as { id: string };
+    return { status: "running", remoteId: id };
+  },
 
-    const deadline = Date.now() + 10 * 60_000;
-    let running = false;
-    onStage("Queued on Reactor");
-    while (Date.now() < deadline) {
-      const res = await call(`/generations/${id}`);
-      const g = (await res.json()) as Gen;
-      if (g.status === "running" && !running) {
-        running = true;
-        onStage("FastPAN2 is rendering the alternative");
-      }
-      if (g.status === "succeeded") {
-        const get = (n: string) => g.files?.find((f) => f.name === n)?.url;
-        const mp4 = get("output.mp4");
-        if (!mp4) throw new Error("Reactor returned no output.mp4");
-        onStage("Downloading the clip");
-        const dl = await fetch(mp4);
-        if (!dl.ok) throw new Error(`Clip download failed (${dl.status}).`);
-        const out = genPath(`${input.jobId}.mp4`);
-        await fs.writeFile(out, Buffer.from(await dl.arrayBuffer()));
+  async poll(id): Promise<RenderStatus> {
+    const g = await getGen(id);
+    if (g.status === "failed") return { status: "failed", error: `FastPAN2 generation failed: ${g.error?.code ?? ""} ${g.error?.message ?? ""}`.trim() };
+    if (g.status !== "succeeded") return { status: g.status };
+    if (!fileUrl(g, "output.mp4")) return { status: "failed", error: "Reactor returned no output.mp4" };
+    // Reactor's download links expire after a few minutes, so the player gets a stable
+    // URL of ours that resolves a fresh link on every request.
+    return { status: "succeeded", videoUrl: `/api/render/${encodeURIComponent(id)}/video`, usedCaption: await usedCaption(g) };
+  },
 
-        // result.json holds the caption FastPAN2 actually used (our raw one, or its rewrite).
-        let usedCaption: string | undefined;
-        let rewriteStatus: string | undefined;
-        const rj = get("result.json");
-        if (rj) {
-          try {
-            const r = (await (await fetch(rj)).json()) as { messages?: { type: string; data?: { clip?: { caption?: string; rewrite_status?: string } } }[] };
-            const clip = r.messages?.find((m) => m.type === "clip_generated")?.data?.clip;
-            usedCaption = clip?.caption;
-            rewriteStatus = clip?.rewrite_status;
-          } catch {}
-        }
-        return { videoPath: out, usedCaption, rewriteStatus, remoteId: id };
-      }
-      if (g.status === "failed") throw new Error(`FastPAN2 generation failed: ${g.error?.code ?? ""} ${g.error?.message ?? ""}`.trim());
-      const retry = Number(res.headers.get("retry-after"));
-      await sleep(Number.isFinite(retry) && retry > 0 ? retry * 1000 : 3000);
-    }
-    throw new Error("FastPAN2 generation timed out after 10 minutes.");
+  async videoUrl(id) {
+    const url = fileUrl(await getGen(id), "output.mp4");
+    if (!url) throw new Error("Clip not available");
+    return url;
   },
 };

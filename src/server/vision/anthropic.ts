@@ -1,11 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { PromptPackage } from "@/lib/types";
-import { AnalysisSchema, SYSTEM_PROMPT, buildUserText, toPackage, type VisionInput } from "./shared";
+import { mimeOf, AnalysisSchema, SYSTEM_PROMPT, buildUserText, toPackage, type VisionInput } from "./shared";
 
 export const ANTHROPIC_MODEL = process.env.ANTHROPIC_VISION_MODEL || "claude-opus-5-5";
 
-const img = (png: Buffer) => ({ type: "image" as const, source: { type: "base64" as const, media_type: "image/png" as const, data: png.toString("base64") } });
+const img = (b: Buffer) => ({ type: "image" as const, source: { type: "base64" as const, media_type: mimeOf(b), data: b.toString("base64") } });
 
 export async function analyzeWithAnthropic(i: VisionInput): Promise<PromptPackage> {
   const client = new Anthropic();

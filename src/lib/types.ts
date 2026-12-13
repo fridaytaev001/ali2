@@ -149,27 +149,15 @@ export interface Scenario {
   /** Set when the coach asked to simulate a specific outcome (e.g. "Intercepted by the centre back"). */
   outcome?: string;
   status: ScenarioStatus;
-  jobId?: string;
   prompt?: PromptPackage;
   videoUrl?: string;
   provider?: ProviderId;
   error?: string;
   stage?: string;
+  /** Remote render id (Reactor), so a reload can resume polling. */
+  renderId?: string;
   createdAt: number;
   color: string;
-}
-
-export interface JobState {
-  id: string;
-  status: ScenarioStatus;
-  stage: string;
-  prompt?: PromptPackage;
-  videoUrl?: string;
-  provider?: ProviderId;
-  error?: string;
-  cached?: boolean;
-  startedAt: number;
-  finishedAt?: number;
 }
 
 export interface ServerConfig {

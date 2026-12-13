@@ -2,10 +2,16 @@
 
 import { captureContextFrames, captureFrames } from "./frame";
 import { useStore, videoRef } from "./store";
-import type { JobState, Outcome, PromptPackage, Scenario } from "./types";
+import type { Outcome, PromptPackage, ProviderId, Scenario } from "./types";
 
-/** Per-scenario frame payload kept in memory so a failed run can be retried without re-capturing. */
-const payloads = new Map<string, FormData>();
+/**
+ * The generation pipeline runs from the browser in three stateless steps, so it
+ * works on serverless hosts: /api/analyze (vision model) -> /api/render (start
+ * the world model) -> /api/render/[id] (poll). Frame data stays in memory here
+ * so a failed run can be retried, or branched into another outcome, without re-capturing.
+ */
+type Payload = { vision: FormData; modelFrame: Blob };
+const payloads = new Map<string, Payload>();
 
 export async function generateScenario(): Promise<string> {
   const s = useStore.getState();
@@ -29,20 +35,18 @@ export async function generateScenario(): Promise<string> {
     color: s.nextColor(),
   };
 
-  const form = new FormData();
-  form.set("cleanFrame", frames.cleanBlob, "clean.png");
-  form.set("modelFrame", frames.modelBlob, "model.png");
-  form.set("annotatedFrame", frames.annotatedBlob, "annotated.png");
-  for (const c of context) form.set(`context_${c.offsetSec}`, c.blob, `context_${c.offsetSec}.png`);
-  form.set("annotations", JSON.stringify(scenario.annotations));
-  form.set("instructions", scenario.instructions);
-  form.set("actionType", scenario.actionType);
-  form.set("durationSec", String(scenario.durationSec));
-  form.set("seed", "1234");
-  payloads.set(scenario.id, form);
+  const vision = new FormData();
+  vision.set("cleanFrame", frames.cleanBlob, "clean.jpg");
+  vision.set("annotatedFrame", frames.annotatedBlob, "annotated.jpg");
+  for (const c of context) vision.set(`context_${c.offsetSec}`, c.blob, `context_${c.offsetSec}.jpg`);
+  vision.set("annotations", JSON.stringify(scenario.annotations));
+  vision.set("instructions", scenario.instructions);
+  vision.set("actionType", scenario.actionType);
+  vision.set("durationSec", String(scenario.durationSec));
+  payloads.set(scenario.id, { vision, modelFrame: frames.modelBlob });
 
   useStore.getState().addScenario(scenario);
-  void submit(scenario.id);
+  void run(scenario.id);
   return scenario.id;
 }
 
@@ -52,10 +56,10 @@ export function simulateOutcome(fromId: string, outcome: Outcome) {
   const from = st.scenarios.find((x) => x.id === fromId);
   const base = payloads.get(fromId);
   if (!from || !base) throw new Error("Frame data is gone after a page reload. Go back to the decision point and generate again.");
-  const form = new FormData();
-  for (const [k, v] of base.entries()) if (k !== "promptOverride" && k !== "outcome") form.append(k, v);
+  const vision = new FormData();
+  for (const [k, v] of base.vision.entries()) if (k !== "outcome") vision.append(k, v);
   const label = `${outcome.label}: ${outcome.description}`;
-  form.set("outcome", label);
+  vision.set("outcome", label);
   const scenario: Scenario = {
     ...from,
     id: crypto.randomUUID(),
@@ -63,65 +67,97 @@ export function simulateOutcome(fromId: string, outcome: Outcome) {
     outcome: label,
     status: "queued",
     stage: undefined,
-    jobId: undefined,
+    renderId: undefined,
     prompt: undefined,
     videoUrl: undefined,
     error: undefined,
     createdAt: Date.now(),
     color: st.nextColor(),
   };
-  payloads.set(scenario.id, form);
+  payloads.set(scenario.id, { vision, modelFrame: base.modelFrame });
   st.addScenario(scenario);
-  void submit(scenario.id);
+  void run(scenario.id);
   return scenario.id;
 }
 
 /** Retry a failed scenario. Optionally with a coach-edited prompt (skips the vision step). */
 export async function retryScenario(id: string, promptOverride?: PromptPackage) {
-  const form = payloads.get(id);
-  if (!form) {
+  if (!payloads.has(id)) {
     useStore.getState().patchScenario(id, {
       status: "failed",
       error: "Frame data is gone after a page reload. Go back to the decision point and generate again.",
     });
     return;
   }
-  if (promptOverride) form.set("promptOverride", JSON.stringify(promptOverride));
-  else form.delete("promptOverride");
-  useStore.getState().patchScenario(id, { status: "queued", error: undefined });
-  await submit(id);
+  useStore.getState().patchScenario(id, { status: "queued", error: undefined, videoUrl: undefined, renderId: undefined });
+  await run(id, promptOverride);
 }
 
-async function submit(id: string) {
-  const patch = useStore.getState().patchScenario;
+async function json<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  let body: unknown;
   try {
-    const res = await fetch("/api/generate", { method: "POST", body: payloads.get(id)! });
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error || `Generate failed (${res.status})`);
-    patch(id, { jobId: body.jobId });
-    await poll(id, body.jobId);
+    body = JSON.parse(text);
+  } catch {
+    throw new Error(res.ok ? "Unexpected server response" : `Server error ${res.status}${res.status === 504 ? " (timed out)" : ""}`);
+  }
+  if (!res.ok) throw new Error((body as { error?: string }).error || `Server error ${res.status}`);
+  return body as T;
+}
+
+async function run(id: string, promptOverride?: PromptPackage) {
+  const patch = useStore.getState().patchScenario;
+  const p = payloads.get(id)!;
+  const sc = () => useStore.getState().scenarios.find((x) => x.id === id)!;
+  try {
+    // 1. Read the play (or use the coach-edited caption).
+    let prompt = promptOverride;
+    if (!prompt) {
+      patch(id, { status: "analyzing", stage: "Reading the play: players, ball, possible outcomes" });
+      prompt = await json<PromptPackage>(await fetch("/api/analyze", { method: "POST", body: p.vision }));
+    }
+    patch(id, { prompt, status: "generating", stage: "Sending the clean frame to FastPAN2" });
+
+    // 2. Start the world model.
+    const form = new FormData();
+    form.set("modelFrame", p.modelFrame, "model.png");
+    form.set("prompt", JSON.stringify(prompt));
+    form.set("durationSec", String(sc().durationSec));
+    form.set("seed", "1234");
+    form.set("actionType", sc().actionType);
+    const start = await json<{ status: string; videoUrl?: string; remoteId?: string; usedCaption?: string; provider: ProviderId }>(
+      await fetch("/api/render", { method: "POST", body: form }),
+    );
+    patch(id, { provider: start.provider });
+    if (start.status === "succeeded") return finish(id, start.videoUrl!, prompt, start.usedCaption);
+    patch(id, { renderId: start.remoteId, stage: "Queued on FastPAN2" });
+    await pollRender(id, start.remoteId!, prompt);
   } catch (err) {
-    patch(id, { status: "failed", error: err instanceof Error ? err.message : String(err) });
+    patch(id, { status: "failed", stage: "Failed", error: err instanceof Error ? err.message : String(err) });
   }
 }
 
-async function poll(id: string, jobId: string) {
+async function pollRender(id: string, renderId: string, prompt: PromptPackage) {
   const patch = useStore.getState().patchScenario;
-  for (;;) {
-    await new Promise((r) => setTimeout(r, 900));
-    const res = await fetch(`/api/jobs/${jobId}`);
-    if (!res.ok) throw new Error((await res.json()).error || "Job lookup failed");
-    const job = (await res.json()) as JobState;
-    patch(id, { status: job.status, stage: job.stage, prompt: job.prompt, provider: job.provider });
-    if (job.status === "succeeded") {
-      patch(id, { videoUrl: job.videoUrl });
-      const st = useStore.getState();
-      if (st.mode === "edit") st.openCompare(id);
-      return;
-    }
-    if (job.status === "failed") {
-      patch(id, { error: job.error });
-      return;
-    }
+  const deadline = Date.now() + 10 * 60_000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const s = await json<{ status: string; videoUrl?: string; usedCaption?: string; error?: string }>(await fetch(`/api/render/${encodeURIComponent(renderId)}`));
+    if (s.status === "running") patch(id, { stage: "FastPAN2 is rendering the alternative" });
+    if (s.status === "failed") throw new Error(s.error || "Generation failed");
+    if (s.status === "succeeded") return finish(id, s.videoUrl!, prompt, s.usedCaption);
   }
+  throw new Error("FastPAN2 did not finish within 10 minutes.");
+}
+
+function finish(id: string, videoUrl: string, prompt: PromptPackage, usedCaption?: string) {
+  // In rewrite mode FastPAN2 wrote its own caption: show that one.
+  if (usedCaption && prompt.prompt_mode === "rewrite") {
+    try {
+      prompt = { ...prompt, caption: JSON.parse(usedCaption) };
+    } catch {}
+  }
+  useStore.getState().patchScenario(id, { status: "succeeded", stage: "Done", videoUrl, prompt });
+  const st = useStore.getState();
+  if (st.mode === "edit") st.openCompare(id);
 }

@@ -1,5 +1,6 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
-import { genPath } from "../storage";
+import { ensureDirs, genPath } from "../storage";
 import { framesFor, MODEL_HEIGHT, MODEL_WIDTH, type VideoProvider } from "./types";
 
 /**
@@ -7,6 +8,8 @@ import { framesFor, MODEL_HEIGHT, MODEL_WIDTH, type VideoProvider } from "./type
  * weights that run in FastVideo on Blackwell GPUs. `server/fastpan2_server.py`
  * wraps FastVideo's documented VideoGenerator.generate_video() behind a small
  * HTTP route, and this provider calls it. Point FASTPAN2_URL at that server.
+ * It renders inside the request and writes to local disk, so it is for a
+ * long-running server next to the GPU box, not for serverless hosts.
  */
 export const fastvideoProvider: VideoProvider = {
   id: "fastvideo",
@@ -15,7 +18,7 @@ export const fastvideoProvider: VideoProvider = {
     process.env.FASTPAN2_URL
       ? `FastPAN2 via FastVideo at ${new URL(process.env.FASTPAN2_URL).host}`
       : "FASTPAN2_URL is not set",
-  async generate(input, onStage) {
+  async start(input) {
     const base = process.env.FASTPAN2_URL!.replace(/\/$/, "");
     const form = new FormData();
     form.set("prompt", JSON.stringify(input.prompt.caption));
@@ -25,7 +28,6 @@ export const fastvideoProvider: VideoProvider = {
     form.set("seed", String(input.seed));
     form.set("image", new Blob([new Uint8Array(input.firstFramePng)], { type: "image/png" }), "frame.png");
 
-    onStage("Rendering with FastPAN2");
     const headers: Record<string, string> = {};
     if (process.env.FASTPAN2_TOKEN) headers.Authorization = `Bearer ${process.env.FASTPAN2_TOKEN}`;
     const res = await fetch(`${base}/generate`, {
@@ -41,8 +43,9 @@ export const fastvideoProvider: VideoProvider = {
       const text = await res.text().catch(() => "");
       throw new Error(`FastPAN2 server returned ${res.status}: ${text.slice(0, 300)}`);
     }
-    const out = genPath(`${input.jobId}.mp4`);
-    await fs.writeFile(out, Buffer.from(await res.arrayBuffer()));
-    return { videoPath: out };
+    await ensureDirs();
+    const id = crypto.randomUUID();
+    await fs.writeFile(genPath(`${id}.mp4`), Buffer.from(await res.arrayBuffer()));
+    return { status: "succeeded", videoUrl: `/api/media/${id}` };
   },
 };

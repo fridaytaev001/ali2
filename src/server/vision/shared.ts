@@ -17,6 +17,9 @@ export interface VisionInput {
 
 const xy = { x: z.number(), y: z.number() };
 
+/** Frames arrive as PNG or JPEG (JPEG keeps uploads small enough for serverless request limits). */
+export const mimeOf = (b: Buffer): "image/png" | "image/jpeg" => (b[0] === 0xff && b[1] === 0xd8 ? "image/jpeg" : "image/png");
+
 /** One schema for every vision provider. Strict-mode friendly: every field required, nulls explicit. */
 export const AnalysisSchema = z.object({
   tactical_summary: z.string(),
