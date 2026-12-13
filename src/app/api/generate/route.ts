@@ -31,6 +31,7 @@ export async function POST(req: Request) {
     actionType: String(form.get("actionType") || "pass"),
     durationSec,
     seed: Number(form.get("seed")) || 1234,
+    outcome: form.get("outcome") ? String(form.get("outcome")).slice(0, 300) : undefined,
     promptOverride: override ? (JSON.parse(String(override)) as PromptPackage) : undefined,
   });
   return Response.json({ jobId: job.id });

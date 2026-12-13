@@ -2,7 +2,7 @@
 
 import { captureContextFrames, captureFrames } from "./frame";
 import { useStore, videoRef } from "./store";
-import type { JobState, PromptPackage, Scenario } from "./types";
+import type { JobState, Outcome, PromptPackage, Scenario } from "./types";
 
 /** Per-scenario frame payload kept in memory so a failed run can be retried without re-capturing. */
 const payloads = new Map<string, FormData>();
@@ -42,6 +42,36 @@ export async function generateScenario(): Promise<string> {
   payloads.set(scenario.id, form);
 
   useStore.getState().addScenario(scenario);
+  void submit(scenario.id);
+  return scenario.id;
+}
+
+/** Branch a scenario into one of its possible outcomes: same frame and drawing, different result. */
+export function simulateOutcome(fromId: string, outcome: Outcome) {
+  const st = useStore.getState();
+  const from = st.scenarios.find((x) => x.id === fromId);
+  const base = payloads.get(fromId);
+  if (!from || !base) throw new Error("Frame data is gone after a page reload. Go back to the decision point and generate again.");
+  const form = new FormData();
+  for (const [k, v] of base.entries()) if (k !== "promptOverride" && k !== "outcome") form.append(k, v);
+  const label = `${outcome.label}: ${outcome.description}`;
+  form.set("outcome", label);
+  const scenario: Scenario = {
+    ...from,
+    id: crypto.randomUUID(),
+    name: outcome.label,
+    outcome: label,
+    status: "queued",
+    stage: undefined,
+    jobId: undefined,
+    prompt: undefined,
+    videoUrl: undefined,
+    error: undefined,
+    createdAt: Date.now(),
+    color: st.nextColor(),
+  };
+  payloads.set(scenario.id, form);
+  st.addScenario(scenario);
   void submit(scenario.id);
   return scenario.id;
 }

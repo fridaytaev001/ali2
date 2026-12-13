@@ -10,7 +10,7 @@ import { ACTION_LABELS, type ActionType, type Scenario } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { SectionLabel } from "./primitives";
 
-const DURATIONS = [5, 8, 10, 15];
+const DURATIONS = [5, 10, 15, 20];
 
 const PRESETS: { label: string; action: ActionType; text: string }[] = [
   { label: "Pass to the free man", action: "pass", text: "Instead of dribbling into the two defenders, play a firm ground pass to the unmarked teammate shown by the arrow. He takes a touch and turns to face goal." },
@@ -99,12 +99,12 @@ export function Inspector() {
         </section>
 
         <section className="space-y-2">
-          <SectionLabel>Coach instructions</SectionLabel>
+          <SectionLabel>Your read as coach</SectionLabel>
           <textarea
             value={draft.instructions}
             onChange={(e) => setDraft({ instructions: e.target.value })}
             rows={4}
-            placeholder="Describe the alternative decision. The drawing already says where; say what and why."
+            placeholder="Your read of the game, as a coach. What should he have done, and why? e.g. He never checked his shoulder; the left back was free. Switch it early and the winger is one-on-one."
             className="w-full resize-none rounded-[3px] border border-input bg-background px-2.5 py-2 text-[13px] leading-snug outline-none placeholder:text-muted-foreground/70 focus:border-[var(--lime)]/60"
           />
           <div className="flex flex-wrap gap-1">
@@ -132,7 +132,7 @@ export function Inspector() {
           {config?.provider === "demo"
             ? "Demo mode: returns prerecorded placeholder clips, not AI output."
             : config?.visionReady
-              ? `${config.visionModel} reads the play, plans the ball path and writes the FastPAN2 caption. Only the clean frame reaches FastPAN2.`
+              ? `${config.visionModel} reads the play, estimates the possible outcomes, and writes the FastPAN2 caption for your plan working. Only the clean frame reaches FastPAN2.`
               : "No vision model: FastPAN2 rewrites your instructions itself. Only the clean frame reaches FastPAN2."}
         </p>
 

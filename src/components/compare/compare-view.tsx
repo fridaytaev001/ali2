@@ -37,7 +37,7 @@ function CompareBody({ sc }: { sc: Scenario }) {
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
   const [genDur, setGenDur] = useState(sc.durationSec);
-  const [showPrompt, setShowPrompt] = useState(false);
+  const [showPrompt, setShowPrompt] = useState(true);
   const [showPlan, setShowPlan] = useState(true);
   const plan = sc.prompt?.analysis;
 
@@ -182,7 +182,7 @@ function CompareBody({ sc }: { sc: Scenario }) {
           onClick={() => setShowPrompt((v) => !v)}
           className={cn("flex h-7 items-center gap-1.5 rounded-[3px] px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground", showPrompt && "bg-accent text-foreground")}
         >
-          <FileJson className="size-3.5" /> PAN 2 prompt
+          <FileJson className="size-3.5" /> Analysis
         </button>
         <button onClick={() => branchFrom(sc.id)} className="flex h-7 items-center gap-1.5 rounded-[3px] border border-border px-2.5 text-[12px] font-medium hover:border-[var(--lime)]/50">
           <Split className="size-3.5 text-[var(--lime)]" /> New branch from {formatTime(sc.decisionTime)}

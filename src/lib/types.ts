@@ -95,8 +95,37 @@ export interface SceneAnalysis {
   player_moves: { label: string; path: { t: number; x: number; y: number }[] }[];
 }
 
+/** One possible result of the coach's alternative, estimated by the vision model. Not a statistic. */
+export interface Outcome {
+  id: string;
+  label: string;
+  kind: "success" | "partial" | "failure";
+  /** 0..1, the model's estimate. */
+  likelihood: number;
+  description: string;
+  reasons: string[];
+}
+
+/** Could the selected player have seen the option? Read from body and head orientation. */
+export interface Awareness {
+  could_see_option: "yes" | "partly" | "no" | "unclear";
+  facing: string;
+  note: string;
+}
+
+export interface MatchContext {
+  minute: string | null;
+  score: string | null;
+  note: string;
+}
+
 export interface PromptPackage {
   caption: Pan2Caption;
+  outcomes?: Outcome[];
+  /** Which outcome this clip depicts (an Outcome id). */
+  simulated_outcome?: string;
+  awareness?: Awareness;
+  match_context?: MatchContext;
   /** Short human-readable read of the play, shown to the coach. */
   tactical_summary: string;
   selected_player: string;
@@ -117,6 +146,8 @@ export interface Scenario {
   instructions: string;
   durationSec: number;
   annotations: Annotation[];
+  /** Set when the coach asked to simulate a specific outcome (e.g. "Intercepted by the centre back"). */
+  outcome?: string;
   status: ScenarioStatus;
   jobId?: string;
   prompt?: PromptPackage;

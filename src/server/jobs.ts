@@ -18,6 +18,8 @@ export interface JobRequest {
   actionType: string;
   durationSec: number;
   seed: number;
+  /** Simulate a specific outcome instead of the intended success. */
+  outcome?: string;
   /** Optional coach-edited prompt: skips the vision step. */
   promptOverride?: PromptPackage;
 }
@@ -74,7 +76,7 @@ async function run(job: JobState, req: JobRequest) {
 
     // 1. Prompt: coach override, cached, vision model, or template fallback.
     let prompt = req.promptOverride;
-    const promptKey = hash(visionModel(), SYSTEM_PROMPT, req.cleanFrame, req.annotatedFrame, JSON.stringify(req.annotations), req.instructions, req.actionType, String(req.durationSec));
+    const promptKey = hash(visionModel(), SYSTEM_PROMPT, req.cleanFrame, req.annotatedFrame, JSON.stringify(req.annotations), req.instructions, req.actionType, String(req.durationSec), req.outcome ?? "");
     if (!prompt && cache.prompts[promptKey]) prompt = cache.prompts[promptKey];
     if (!prompt) {
       if (visionReady()) {
@@ -87,6 +89,7 @@ async function run(job: JobState, req: JobRequest) {
           instructions: req.instructions,
           actionType: req.actionType,
           durationSec: req.durationSec,
+          outcome: req.outcome,
         });
         prompt.plain_prompt = buildTemplatePrompt(req).plain_prompt;
       } else {
