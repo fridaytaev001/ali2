@@ -1,9 +1,9 @@
 # Local-only data and secrets never leave this machine.
-.data
+/.data
 .env*
 !.env.example
-.next
-node_modules
-docs/screens
-server
-scripts
+/.next
+/node_modules
+/docs/screens
+/server
+/scripts
