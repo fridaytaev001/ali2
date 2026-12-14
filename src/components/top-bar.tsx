@@ -53,7 +53,7 @@ function Logo() {
         <path d="M5 14.5 9.2 5.5h1.6L15 14.5" stroke="#0b0c0d" strokeWidth="1.8" fill="none" strokeLinejoin="round" />
         <path d="M7.2 11h3.4l2.6-3" stroke="#0b0c0d" strokeWidth="1.6" fill="none" strokeDasharray="1.8 1.4" />
       </svg>
-      <span className="text-[14px] font-semibold tracking-tight">Afterplay</span>
+      <span className="text-[14px] font-semibold tracking-tight">Retro Coach</span>
     </div>
   );
 }

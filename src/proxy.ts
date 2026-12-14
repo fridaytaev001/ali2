@@ -14,7 +14,7 @@ export function proxy(req: NextRequest) {
       if (decoded.slice(decoded.indexOf(":") + 1) === password) return NextResponse.next();
     } catch {}
   }
-  return new NextResponse("Password required", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="Afterplay", charset="UTF-8"' } });
+  return new NextResponse("Password required", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="Retro Coach", charset="UTF-8"' } });
 }
 
 export const config = {
